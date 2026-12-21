@@ -1,5 +1,7 @@
-use std::collections::{HashMap, VecDeque};
+use std::io::Write;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::net::IpAddr;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use etherparse::{NetSlice, SlicedPacket, TransportSlice};
@@ -10,6 +12,8 @@ const WIDTH: usize = 60;
 const HEIGHT: usize = 12;
 
 type Key = (&'static str, String, String); // protokol, lokal, remote
+type Conns = HashMap<Key, (u64, u64, Instant)>; // unduh, unggah, terakhir aktif
+const IDLE: Duration = Duration::from_secs(600); // koneksi diam selama ini dihapus
 
 fn usable(d: &Device) -> bool {
     d.addresses.iter().any(|a| matches!(a.addr, IpAddr::V4(ip) if ip.is_private()))
@@ -43,20 +47,111 @@ fn human(n: u64) -> String {
     format!("{v:.1} {}", ["B", "KB", "MB", "GB"][i])
 }
 
-fn draw(history: &VecDeque<(u64, u64)>, conns: &HashMap<Key, (u64, u64)>, filter: &str) {
-    let peak = history.iter().map(|&(d, u)| d + u).max().unwrap_or(0) as f64 / 1024.0;
-    let (mut step, mut i) = (1.0_f64, 0);
-    while step * 6.0 < peak {
+type Usage = BTreeMap<String, (u64, u64)>; // "2026-12-21" -> (unduh, unggah)
+
+fn load(path: &Path) -> std::io::Result<Usage> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    Ok(text
+        .lines()
+        .filter_map(|line| {
+            let mut f = line.split(',');
+            Some((f.next()?.to_string(), (f.next()?.parse().ok()?, f.next()?.parse().ok()?)))
+        })
+        .collect())
+}
+
+fn save(path: &Path, usage: &Usage) -> std::io::Result<()> {
+    let text: String = usage.iter().map(|(day, (d, u))| format!("{day},{d},{u}\n")).collect();
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(tmp, path)
+}
+
+/// Ubah bentuk singkat "IP:port" menjadi sintaks BPF.
+fn expand(input: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for word in input.replace('(', " ( ").replace(')', " ) ").split_whitespace() {
+        // IP tanpa kata kunci (di awal, atau setelah not/and/or/kurung) berarti "host IP"
+        let bare = matches!(out.last().map(String::as_str), None | Some("not" | "and" | "or" | "("));
+        out.push(if let Ok(a) = word.parse::<std::net::SocketAddrV4>() {
+            format!("(host {} and port {})", a.ip(), a.port())
+        } else if bare && word.parse::<std::net::Ipv4Addr>().is_ok() {
+            format!("host {word}")
+        } else {
+            word.to_string()
+        });
+    }
+    out.join(" ")
+}
+
+const HELP: &str = r#"
+BANTUAN FILTER
+  Enter                     filter bawaan (not 192.168.1.1:5555)
+  semua                     tanpa filter
+  help                      tampilkan bantuan ini
+
+CONTOH
+  not 192.168.1.1:5555      kecuali satu IP dan port
+  not 192.168.1.1           kecuali satu perangkat
+  host 8.8.8.8              hanya dari/ke IP itu
+  port 443                  hanya port 443
+  tcp                       hanya TCP (atau: udp, icmp)
+  net 192.168.1.0/24        hanya jaringan itu
+  not port 53 and not arp   gabungan pengecualian
+
+  Gabungkan dengan: and, or, not, ( )
+"#;
+
+/// Tanyakan filter sampai sintaksnya diterima.
+fn ask_filter<T: pcap::Activated>(cap: &mut Capture<T>) -> std::io::Result<String> {
+    println!("Tambahkan filter, contoh: not 192.168.1.1:5555");
+    println!("Enter = bawaan (not 192.168.1.1:5555), ketik 'semua' = tanpa filter, 'help' = bantuan");
+    loop {
+        print!("Filter> ");
+        std::io::stdout().flush()?;
+        let mut line = String::new();
+        if std::io::stdin().read_line(&mut line)? == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        if line.trim().eq_ignore_ascii_case("help") {
+            println!("{HELP}");
+            continue;
+        }
+        let filter = match line.trim() {
+            "" => FILTER.to_string(),
+            "semua" => String::new(),
+            other => expand(other),
+        };
+        match cap.filter(&filter, true) {
+            Ok(()) => return Ok(filter),
+            Err(e) => println!("Filter tidak valid: {e}"),
+        }
+    }
+}
+
+fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter: &str, usage: &Usage) {
+    let peak = history.iter().map(|&(d, u)| d + u).max().unwrap_or(0) as f64;
+    // puncak 1 MB/s ke atas: sumbu memakai MB/s
+    let (unit, unit_name, mut step, mut i) = if peak >= 1_048_576.0 {
+        (1_048_576.0, "MB/s", 0.2_f64, 1)
+    } else {
+        (1024.0, "kB/s", 1.0_f64, 0)
+    };
+    while step * 6.0 < peak / unit {
         step *= if i % 3 == 1 { 2.5 } else { 2.0 };
         i += 1;
     }
-    let cells = |b: u64| (b as f64 / 1024.0 / (step * 6.0) * HEIGHT as f64).round() as usize;
+    let cells = |b: u64| (b as f64 / unit / (step * 6.0) * HEIGHT as f64).round() as usize;
 
-    let mut out = format!("\x1b[H\x1b[2JNETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  kB/s\n");
+    let mut out = format!("\x1b[H\x1b[2JNETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
     for row in (1..=HEIGHT).rev() {
         let grid = row % 2 == 0;
         if grid {
-            out += &format!("{:>6.0} |", step * row as f64 / 2.0);
+            out += &format!("{:>6.*} |", if step < 1.0 { 1 } else { 0 }, step * row as f64 / 2.0);
         } else {
             out += "       |";
         }
@@ -85,10 +180,27 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &HashMap<Key, (u64, u64)>, filter
         human(up), human(down), human(up + down)
     );
 
+    let (all_down, all_up) = total;
+    out += &format!(
+        "Total unduh : {}\nTotal unggah: {}\nJumlah      : {}\n\n",
+        human(all_down), human(all_up), human(all_down + all_up)
+    );
+
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    let (day_down, day_up) = usage.get(&today).copied().unwrap_or_default();
+    let (month_down, month_up) = usage
+        .iter()
+        .filter(|(day, _)| day.starts_with(&today[..7]))
+        .fold((0, 0), |t, (_, v)| (t.0 + v.0, t.1 + v.1));
+    for (name, d, u) in [("Hari ini", day_down, day_up), ("Bulan ini", month_down, month_up)] {
+        out += &format!("{name:<10}: unduh {}  unggah {}  jumlah {}\n", human(d), human(u), human(d + u));
+    }
+    out += "\n";
+
     let mut rows: Vec<_> = conns.iter().collect();
     rows.sort_by_key(|(_, v)| std::cmp::Reverse(v.0 + v.1));
     out += &format!("{:<6}{:<24}{:<24}{:>11}{:>11}\n", "PROTO", "LOKAL", "REMOTE", "UNDUH", "UNGGAH");
-    for ((proto, local, remote), &(d, u)) in rows.into_iter().take(10) {
+    for ((proto, local, remote), &(d, u, _)) in rows.into_iter().take(10) {
         out += &format!("{proto:<6}{local:<23.23} {remote:<23.23} {:>11}{:>11}\n", human(d), human(u));
     }
     print!("{out}");
@@ -110,15 +222,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => devices.iter().find(|d| usable(d)).cloned(),
     }
     .ok_or("Adapter tidak ditemukan. Jalankan: netmon.exe -l")?;
-    let filter = args.get(1).map(String::as_str).unwrap_or(FILTER);
     let local: Vec<IpAddr> = device.addresses.iter().map(|a| a.addr).collect();
 
     let mut cap = Capture::from_device(device)?.snaplen(128).timeout(200).immediate_mode(true).open()?;
-    cap.filter(filter, true)?;
+    let filter = match args.get(1) {
+        Some(f) => {
+            let f = expand(f);
+            cap.filter(&f, true)?;
+            f
+        }
+        None => ask_filter(&mut cap)?,
+    };
     #[cfg(windows)]
     let _ = crossterm::ansi_support::supports_ansi(); // aktifkan warna di cmd
 
-    let mut conns: HashMap<Key, (u64, u64)> = HashMap::new();
+    // riwayat harian disimpan di folder yang sama dengan netmon.exe
+    let path: PathBuf = std::env::current_exe()?.with_file_name("netmon_usage.csv");
+    let mut usage = load(&path)?;
+    let mut saved = Instant::now();
+
+    let mut conns = Conns::new();
+    let mut total = (0u64, 0u64); // total sejak program dibuka
     let mut history = VecDeque::new();
     let mut second = (0u64, 0u64);
     let mut tick = Instant::now();
@@ -127,7 +251,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(packet) => {
                 if let Some((key, upload)) = parse(packet.data, &local) {
                     let len = packet.header.len as u64;
-                    let c = conns.entry(key).or_default();
+                    let c = conns.entry(key).or_insert((0, 0, Instant::now()));
+                    c.2 = Instant::now();
                     if upload {
                         c.1 += len;
                         second.1 += len;
@@ -141,12 +266,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Err(e) => return Err(e.into()),
         }
         if tick.elapsed() >= Duration::from_secs(1) {
+            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+            let entry = usage.entry(today).or_default();
+            entry.0 += second.0;
+            entry.1 += second.1;
+            if saved.elapsed() >= Duration::from_secs(5) {
+                if let Err(e) = save(&path, &usage) {
+                    eprintln!("Gagal menyimpan riwayat: {e}");
+                }
+                saved = Instant::now();
+            }
+            total.0 += second.0;
+            total.1 += second.1;
+            conns.retain(|_, c| c.2.elapsed() < IDLE);
+            if conns.capacity() > 1024 && conns.len() < conns.capacity() / 4 {
+                conns.shrink_to_fit(); // kembalikan memori setelah lonjakan koneksi
+            }
             history.push_back(std::mem::take(&mut second));
             if history.len() > WIDTH {
                 history.pop_front();
             }
-            draw(&history, &conns, filter);
+            draw(&history, &conns, total, &filter, &usage);
             tick = Instant::now();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_singkat_dapat_dikompilasi() {
+        assert_eq!(expand("not 192.168.1.1:5555"), FILTER);
+        let cap = Capture::dead(pcap::Linktype::ETHERNET).unwrap();
+        for f in ["not 192.168.1.1:5555", "tcp and not(10.0.0.1:80 or port 53)", "not 192.168.1.1"] {
+            assert!(cap.compile(&expand(f), true).is_ok(), "{f}");
         }
     }
 }
