@@ -147,7 +147,7 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
     }
     let cells = |b: u64| (b as f64 / unit / (step * 6.0) * (HEIGHT * 8) as f64).ceil() as usize;
 
-    let mut out = format!("\x1b[H\x1b[2JNETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
+    let mut out = format!("\x1b[H\x1b[2J\x1b[3JNETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
     for row in (1..=HEIGHT).rev() {
         let grid = row % 2 == 0;
         if grid {
