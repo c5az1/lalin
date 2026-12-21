@@ -1,0 +1,20 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unduh Npcap SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://npcap.com/dist/npcap-sdk-1.16.zip -OutFile sdk.zip
+          Expand-Archive sdk.zip -DestinationPath npcap-sdk
+          "LIB=$PWD\npcap-sdk\Lib\x64;$env:LIB" >> $env:GITHUB_ENV
+      - name: Kompilasi
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netmon-windows
+          path: target/release/netmon.exe
