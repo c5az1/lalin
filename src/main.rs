@@ -4,7 +4,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use etherparse::{NetSlice, SlicedPacket, TransportSlice};
+use etherparse::{LaxNetSlice, LaxSlicedPacket, TransportSlice};
 use pcap::{Capture, Device};
 
 const FILTER: &str = "not (host 192.168.1.1 and port 5555)";
@@ -20,10 +20,10 @@ fn usable(d: &Device) -> bool {
 }
 
 fn parse(data: &[u8], local: &[IpAddr]) -> Option<(Key, bool)> {
-    let p = SlicedPacket::from_ethernet(data).ok()?;
+    let p = LaxSlicedPacket::from_ethernet(data).ok()?;
     let (src, dst): (IpAddr, IpAddr) = match p.net? {
-        NetSlice::Ipv4(s) => (s.header().source_addr().into(), s.header().destination_addr().into()),
-        NetSlice::Ipv6(s) => (s.header().source_addr().into(), s.header().destination_addr().into()),
+        LaxNetSlice::Ipv4(s) => (s.header().source_addr().into(), s.header().destination_addr().into()),
+        LaxNetSlice::Ipv6(s) => (s.header().source_addr().into(), s.header().destination_addr().into()),
     };
     let (proto, ports) = match p.transport {
         Some(TransportSlice::Tcp(t)) => ("TCP", Some((t.source_port(), t.destination_port()))),
@@ -145,7 +145,7 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
         step *= if i % 3 == 1 { 2.5 } else { 2.0 };
         i += 1;
     }
-    let cells = |b: u64| (b as f64 / unit / (step * 6.0) * HEIGHT as f64).round() as usize;
+    let cells = |b: u64| (b as f64 / unit / (step * 6.0) * (HEIGHT * 8) as f64).ceil() as usize;
 
     let mut out = format!("\x1b[H\x1b[2JNETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
     for row in (1..=HEIGHT).rev() {
@@ -157,19 +157,22 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
         }
         out += &" ".repeat(WIDTH - history.len());
         for &(down, up) in history {
-            let mut total = cells(down + up);
-            if down + up >= 512 {
-                total = total.max(1);
+            let total = cells(down + up); // dalam 1/8 baris
+            let floor = (row - 1) * 8;
+            if total <= floor {
+                out += if grid { "\x1b[90m-" } else { " " };
+                continue;
             }
-            out += if row > total {
-                if grid { "\x1b[90m-" } else { " " }
-            } else if row == total {
-                "\x1b[93m▀"
-            } else if row <= cells(up) {
-                "\x1b[31m█"
+            let part = (total - floor).min(8);
+            let top = total <= row * 8;
+            out += if top && row > 1 {
+                "\x1b[93m" // puncak batang: kuning
+            } else if (top && up > down) || (!top && floor < cells(up)) {
+                "\x1b[31m"
             } else {
-                "\x1b[32m█"
+                "\x1b[32m"
             };
+            out.push(['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'][part - 1]);
         }
         out += "\x1b[0m|\n";
     }
@@ -295,6 +298,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paket_besar_yang_terpotong_tetap_terbaca() {
+        let builder = etherparse::PacketBuilder::ethernet2([1; 6], [2; 6])
+            .ipv4([1, 1, 1, 1], [10, 0, 0, 2], 64)
+            .tcp(443, 5000, 1, 1000);
+        let mut data = Vec::new();
+        builder.write(&mut data, &[0u8; 1400]).unwrap();
+        assert!(parse(&data[..128], &[]).is_some());
+    }
 
     #[test]
     fn filter_singkat_dapat_dikompilasi() {
