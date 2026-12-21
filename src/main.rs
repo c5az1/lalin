@@ -147,7 +147,7 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
     }
     let cells = |b: u64| (b as f64 / unit / (step * 6.0) * (HEIGHT * 8) as f64).ceil() as usize;
 
-    let mut out = format!("\x1b[H\x1b[2J\x1b[3JNETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
+    let mut out = format!("NETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
     for row in (1..=HEIGHT).rev() {
         let grid = row % 2 == 0;
         if grid {
@@ -206,7 +206,8 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
     for ((proto, local, remote), &(d, u, _)) in rows.into_iter().take(10) {
         out += &format!("{proto:<6}{local:<23.23} {remote:<23.23} {:>11}{:>11}\n", human(d), human(u));
     }
-    print!("{out}");
+    print!("\x1b[H{}\x1b[J\x1b[3J", out.replace('\n', "\x1b[K\n"));
+    let _ = std::io::stdout().flush();
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -248,6 +249,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut total = (0u64, 0u64); // total sejak program dibuka
     let mut history = VecDeque::new();
     let mut second = (0u64, 0u64);
+    print!("\x1b[2J"); // bersihkan layar sekali saja
     let mut tick = Instant::now();
     loop {
         match cap.next_packet() {
