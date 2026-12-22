@@ -29,14 +29,6 @@ Gaya grafiknya terinspirasi NetTraffic, dan warnanya terinspirasi
 - Terminal dengan dukungan warna ANSI, misalnya Windows Terminal (disarankan
   membukanya sebagai Administrator)
 
-## Mengunduh
-
-Program dikompilasi otomatis oleh GitHub Actions.
-
-1. Buka tab **Actions** di repositori ini, lalu pilih proses terbaru yang bercentang hijau.
-2. Unduh **Artifacts** bernama `netmon-vX.Y.Z-windows` dan ekstrak.
-3. Hasilnya berkas `netmon-vX.Y.Z.exe`.
-
 ## Cara memakai
 
 ```
