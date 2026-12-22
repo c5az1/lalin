@@ -1,4 +1,4 @@
-# netmon
+# lalin
 
 Pemantau lalu lintas jaringan ringan untuk terminal Windows, ditulis dengan Rust.
 Menampilkan grafik kecepatan unduh dan unggah secara langsung, daftar koneksi
@@ -15,7 +15,7 @@ Gaya grafiknya terinspirasi NetTraffic, dan warnanya terinspirasi
 - **Tabel 10 koneksi teratas** (protokol, alamat lokal, alamat remote, unduh, unggah).
 - **Rekap "Hari ini" dan "Bulan ini"** dengan angka unduh, unggah, dan jumlah.
   Hari ini kembali ke nol pukul 00.00, bulan ini dihitung sejak tanggal 1
-  (mengikuti jam komputer). Riwayat disimpan di `netmon_usage.csv`.
+  (mengikuti jam komputer). Riwayat disimpan di `lalin_usage.csv`.
 - **Filter paket (BPF)** yang ditanyakan saat program dibuka, termasuk penulisan
   singkat `IP:port`.
 - **Hemat memori:** koneksi yang diam lebih dari 10 menit dihapus dari daftar
@@ -29,16 +29,19 @@ Gaya grafiknya terinspirasi NetTraffic, dan warnanya terinspirasi
 - Terminal dengan dukungan warna ANSI, misalnya Windows Terminal (disarankan
   membukanya sebagai Administrator)
 
+
+
 ## Cara memakai
 
 ```
-netmon.exe                          pilih adapter otomatis, lalu tanya filter
-netmon.exe -l                       tampilkan daftar adapter beserta nomornya
-netmon.exe 3                        pakai adapter nomor 3
-netmon.exe 3 "not 192.168.1.1:5555" pakai adapter 3 dan filter ini (tanpa tanya)
-netmon.exe --version                tampilkan nomor versi
+lalin.exe                          pilih adapter otomatis, lalu tanya filter
+lalin.exe -l                       tampilkan daftar adapter beserta nomornya
+lalin.exe 3                        pakai adapter nomor 3
+lalin.exe 3 "not 192.168.1.1:5555" pakai adapter 3 dan filter ini (tanpa tanya)
+lalin.exe --version                tampilkan nomor versi
 ```
 
+Contoh di atas memakai nama `lalin.exe`; sesuaikan dengan nama berkas Anda, misalnya `lalin-v0.4.0.exe`.
 Tekan **Ctrl+C** untuk keluar.
 
 ### Filter
@@ -66,16 +69,18 @@ Untuk mengecualikan beberapa hal sekaligus, gabungkan dengan `and`, bukan `or`.
   termasuk lalu lintas ke perangkat lain di jaringan lokal. Angkanya bisa berbeda
   dari kuota penyedia internet.
 - Satuan grafik adalah megabyte per detik (MB/s), bukan megabit (Mbps).
-- Jalankan satu `netmon.exe` saja agar berkas riwayat tidak saling menimpa.
+- Jalankan satu `lalin.exe` saja agar berkas riwayat tidak saling menimpa.
 - Beberapa detik terakhir (sekitar 5 detik) bisa tidak tersimpan jika program ditutup.
 
 ## Berkas yang dibuat
 
 | Berkas | Isi |
 |---|---|
-| `netmon_usage.csv` | riwayat harian (tanggal, unduh, unggah), di folder yang sama dengan `.exe` |
+| `lalin_usage.csv` | riwayat harian (tanggal, unduh, unggah), di folder yang sama dengan `.exe` |
 
-Hapus berkas ini untuk mengulang rekap dari nol.
+Hapus berkas ini untuk mengulang rekap dari nol. Jika sebelumnya Anda memakai versi bernama `netmon`,
+berkas `netmon_usage.csv` di folder yang sama otomatis diganti namanya menjadi `lalin_usage.csv`.
+
 
 
 ## Kompilasi sendiri (opsional)
@@ -87,4 +92,4 @@ Arahkan variabel `LIB` ke folder `Lib\x64` milik SDK, lalu:
 cargo build --release
 ```
 
-Hasilnya ada di `target\release\netmon.exe`.
+Hasilnya ada di `target\release\netmon.exe` (nama proyek Cargo-nya tetap `netmon`; ganti namanya sesuka Anda).
