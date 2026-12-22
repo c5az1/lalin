@@ -32,15 +32,15 @@ jobs:
       - name: Beri nama berkas sesuai versi
         run: |
           mkdir dist
-          cp target/release/netmon.exe "dist/netmon-v${VERSION}.exe"
+          cp target/release/netmon.exe "dist/lalin-v${VERSION}.exe"
       - name: Buat zip
         shell: pwsh
-        run: Compress-Archive -Path "dist/netmon-v$env:VERSION.exe" -DestinationPath "netmon-v$env:VERSION-windows.zip"
-      # GitHub otomatis mengompres artifact menjadi netmon-vX.Y.Z-windows.zip
+        run: Compress-Archive -Path "dist/lalin-v$env:VERSION.exe" -DestinationPath "lalin-v$env:VERSION-windows.zip"
+      # GitHub otomatis mengompres artifact menjadi lalin-vX.Y.Z-windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: netmon-v${{ env.VERSION }}-windows
-          path: dist/netmon-v${{ env.VERSION }}.exe
+          name: lalin-v${{ env.VERSION }}-windows
+          path: dist/lalin-v${{ env.VERSION }}.exe
       # Kirim ke halaman Releases (hanya dari branch utama)
       - name: Kirim ke Release
         if: github.ref_name == github.event.repository.default_branch
@@ -49,9 +49,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           TAG="v${VERSION}"
-          ZIP="netmon-v${VERSION}-windows.zip"
+          ZIP="lalin-v${VERSION}-windows.zip"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" --clobber
           else
-            gh release create "$TAG" "$ZIP" --title "netmon $TAG" --generate-notes --target "$GITHUB_SHA"
+            gh release create "$TAG" "$ZIP" --title "lalin $TAG" --generate-notes --target "$GITHUB_SHA"
           fi
