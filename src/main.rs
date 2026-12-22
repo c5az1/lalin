@@ -8,6 +8,24 @@ use etherparse::{LaxNetSlice, LaxSlicedPacket, TransportSlice};
 use pcap::{Capture, Device};
 
 const FILTER: &str = "not (host 192.168.1.1 and port 5555)";
+// warna aksen blip: biru muda #00afff, hijau mint #00d787, ungu #af87ff
+const CYAN: &str = "\x1b[38;5;39m";
+const MINT: &str = "\x1b[38;5;42m";
+const PURPLE: &str = "\x1b[38;5;141m";
+const RED: &str = "\x1b[91m";
+const YELLOW: &str = "\x1b[93m";
+const GRAY: &str = "\x1b[38;5;245m";
+const BOLD: &str = "\x1b[1m";
+const OFF: &str = "\x1b[0m";
+
+/// Nomor versi dari Cargo.toml, ditambah kode commit bila dikompilasi lewat GitHub Actions.
+fn version() -> String {
+    match option_env!("GITHUB_SHA") {
+        Some(sha) if sha.len() >= 7 => format!("v{} ({})", env!("CARGO_PKG_VERSION"), &sha[..7]),
+        _ => format!("v{}", env!("CARGO_PKG_VERSION")),
+    }
+}
+
 const WIDTH: usize = 60;
 const HEIGHT: usize = 12;
 
@@ -133,7 +151,7 @@ fn ask_filter<T: pcap::Activated>(cap: &mut Capture<T>) -> std::io::Result<Strin
     }
 }
 
-fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter: &str, usage: &Usage) {
+fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, filter: &str, usage: &Usage) {
     let peak = history.iter().map(|&(d, u)| d + u).max().unwrap_or(0) as f64;
     // puncak 1 MB/s ke atas: sumbu memakai MB/s
     let (unit, unit_name, mut step, mut i) = if peak >= 1_048_576.0 {
@@ -147,7 +165,7 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
     }
     let cells = |b: u64| (b as f64 / unit / (step * 6.0) * (HEIGHT * 8) as f64).ceil() as usize;
 
-    let mut out = format!("NETMON  (Ctrl+C untuk keluar)\nFilter: {filter}\n  {unit_name}\n");
+    let mut out = format!("{BOLD}{CYAN}NETMON{OFF} {PURPLE}{}{OFF}  {GRAY}(Ctrl+C untuk keluar){OFF}\n{GRAY}Filter:{OFF} {PURPLE}{filter}{OFF}\n  {CYAN}{unit_name}{OFF}\n", version());
     for row in (1..=HEIGHT).rev() {
         let grid = row % 2 == 0;
         if grid {
@@ -179,14 +197,8 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
     out += &format!("       +{}\n", "-".repeat(WIDTH));
     let (down, up) = history.back().copied().unwrap_or_default();
     out += &format!(
-        "       \x1b[41m  \x1b[0m {}/s   \x1b[42m  \x1b[0m {}/s   \x1b[43m  \x1b[0m {}/s\n\n",
+        "       \x1b[41m  {OFF} {RED}{}/s{OFF}   \x1b[42m  {OFF} {MINT}{}/s{OFF}   \x1b[43m  {OFF} {YELLOW}{}/s{OFF}\n\n",
         human(up), human(down), human(up + down)
-    );
-
-    let (all_down, all_up) = total;
-    out += &format!(
-        "Total unduh : {}\nTotal unggah: {}\nJumlah      : {}\n\n",
-        human(all_down), human(all_up), human(all_down + all_up)
     );
 
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -196,15 +208,22 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
         .filter(|(day, _)| day.starts_with(&today[..7]))
         .fold((0, 0), |t, (_, v)| (t.0 + v.0, t.1 + v.1));
     for (name, d, u) in [("Hari ini", day_down, day_up), ("Bulan ini", month_down, month_up)] {
-        out += &format!("{name:<10}: unduh {}  unggah {}  jumlah {}\n", human(d), human(u), human(d + u));
+        out += &format!(
+            "{BOLD}{CYAN}{name:<10}{OFF}{GRAY}:{OFF} unduh {MINT}{}{OFF}  unggah {RED}{}{OFF}  jumlah {YELLOW}{}{OFF}\n",
+            human(d), human(u), human(d + u)
+        );
     }
     out += "\n";
 
     let mut rows: Vec<_> = conns.iter().collect();
     rows.sort_by_key(|(_, v)| std::cmp::Reverse(v.0 + v.1));
-    out += &format!("{:<6}{:<24}{:<24}{:>11}{:>11}\n", "PROTO", "LOKAL", "REMOTE", "UNDUH", "UNGGAH");
+    out += &format!("{BOLD}{CYAN}{:<6}{:<24}{:<24}{:>11}{:>11}{OFF}\n", "PROTO", "LOKAL", "REMOTE", "UNDUH", "UNGGAH");
     for ((proto, local, remote), &(d, u, _)) in rows.into_iter().take(10) {
-        out += &format!("{proto:<6}{local:<23.23} {remote:<23.23} {:>11}{:>11}\n", human(d), human(u));
+        let tag = if *proto == "UDP" { PURPLE } else { CYAN };
+        out += &format!(
+            "{tag}{proto:<6}{OFF}{GRAY}{local:<23.23} {OFF}{remote:<23.23} {MINT}{:>11}{RED}{:>11}{OFF}\n",
+            human(d), human(u)
+        );
     }
     print!("\x1b[H{}\x1b[J\x1b[3J", out.replace('\n', "\x1b[K\n"));
     let _ = std::io::stdout().flush();
@@ -212,6 +231,11 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, total: (u64, u64), filter
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if matches!(args.first().map(String::as_str), Some("-V" | "--version")) {
+        println!("netmon {}", version());
+        return Ok(());
+    }
+    println!("netmon {}", version());
     let devices = Device::list()?;
     if args.first().map(String::as_str) == Some("-l") {
         for (i, d) in devices.iter().enumerate() {
@@ -246,7 +270,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut saved = Instant::now();
 
     let mut conns = Conns::new();
-    let mut total = (0u64, 0u64); // total sejak program dibuka
     let mut history = VecDeque::new();
     let mut second = (0u64, 0u64);
     print!("\x1b[2J"); // bersihkan layar sekali saja
@@ -281,8 +304,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 saved = Instant::now();
             }
-            total.0 += second.0;
-            total.1 += second.1;
             conns.retain(|_, c| c.2.elapsed() < IDLE);
             if conns.capacity() > 1024 && conns.len() < conns.capacity() / 4 {
                 conns.shrink_to_fit(); // kembalikan memori setelah lonjakan koneksi
@@ -291,7 +312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if history.len() > WIDTH {
                 history.pop_front();
             }
-            draw(&history, &conns, total, &filter, &usage);
+            draw(&history, &conns, &filter, &usage);
             tick = Instant::now();
         }
     }
