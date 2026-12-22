@@ -1,138 +1,369 @@
+import "fonts/JetBrainsMono-Regular.ttf";
+import "fonts/JetBrainsMono-Bold.ttf";
+
 export struct Bar { down: float, up: float }
+
+component Btn inherits Rectangle {
+    in property <string> label;
+    in property <float> fs: 1;
+    in property <color> bg: #3a3a3a;
+    callback clicked;
+    height: 24px * root.fs;
+    border-radius: 4px;
+    background: ta.has-hover ? root.bg.brighter(0.25) : root.bg;
+    Text {
+        text: root.label; color: white; font-size: 9px * root.fs;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component MenuItem inherits Rectangle {
+    in property <string> label;
+    in property <float> fs: 1;
+    in property <color> fg: white;
+    callback clicked;
+    height: 24px * root.fs;
+    border-radius: 4px;
+    background: ta.has-hover ? #3d3d3d : transparent;
+    Text {
+        x: 8px; text: root.label; color: root.fg; font-size: 10px * root.fs;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Legend inherits HorizontalLayout {
+    in property <color> swatch;
+    in property <string> label;
+    in property <float> fs: 1;
+    spacing: 4px;
+    VerticalLayout {
+        alignment: center;
+        Rectangle { width: 9px * root.fs; height: 9px * root.fs; border-radius: 2px; background: root.swatch; }
+    }
+    Text { text: root.label; color: white; font-size: 10px * root.fs; vertical-alignment: center; }
+}
 
 export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
-    width: 320px;
-    height: 250px;
+    min-width: 300px;
+    min-height: 230px;
+    preferred-width: 360px;
+    preferred-height: 280px;
     background: #202020;
+    default-font-family: "JetBrains Mono";
 
     callback drag(length, length);
+    callback resize-by(length, length);
+    callback zoom(int);
+    callback apply-filter(string);
+    callback pick-history();
     callback quit();
 
     in property <string> version;
-    in property <string> source;
-    in property <[Bar]> bars;          // nilai dalam satuan sumbu (kB/s atau MB/s)
-    in property <float> scale-max: 6;  // nilai puncak sumbu
+    in property <string> notice;
+    in property <bool> notice-error;
+    in property <[Bar]> bars;
+    in property <float> scale-max: 6;
     in property <string> unit: "kB/s";
-    in property <[string]> grid-labels; // 6 label garis bantu
+    in property <[string]> grid-labels;
     in property <string> up-now;
     in property <string> down-now;
     in property <string> total-now;
-    in property <[string]> day;        // unduh, unggah, jumlah
+    in property <[string]> day;
     in property <[string]> month;
+    in property <string> help-text;
+    in property <float> font-scale: 1;
+    in property <bool> first-run: true;
 
-    // geser jendela dengan mouse, klik kanan untuk keluar
+    in-out property <bool> dialog-open: true;
+    in-out property <bool> help-open: false;
+    in-out property <string> filter-text;
+    in-out property <string> filter-error;
+    in-out property <bool> menu-open: false;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+
+    // dasar: geser jendela, klik kanan = menu, Ctrl+scroll = ukuran huruf
     TouchArea {
-        property <length> start-x;
-        property <length> start-y;
+        property <length> sx;
+        property <length> sy;
         pointer-event(e) => {
-            if e.kind == PointerEventKind.down {
-                self.start-x = self.mouse-x;
-                self.start-y = self.mouse-y;
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                self.sx = self.mouse-x;
+                self.sy = self.mouse-y;
             }
             if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
-                root.quit();
+                root.menu-x = max(0px, min(self.mouse-x, root.width - 176px * root.font-scale));
+                root.menu-y = max(0px, min(self.mouse-y, root.height - 86px * root.font-scale));
+                root.menu-open = true;
             }
         }
         moved => {
             if self.pressed {
-                root.drag(self.mouse-x - self.start-x, self.mouse-y - self.start-y);
+                root.drag(self.mouse-x - self.sx, self.mouse-y - self.sy);
+            }
+        }
+        scroll-event(e) => {
+            if e.modifiers.control {
+                root.zoom(e.delta-y > 0px ? 1 : -1);
+                return EventResult.accept;
+            }
+            return EventResult.reject;
+        }
+    }
+
+    Rectangle { border-width: 1px; border-color: #484848; background: transparent; }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+
+        // judul
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "lalin"; color: white; font-size: 12px * root.font-scale; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.version; color: #a0a0a0; font-size: 9px * root.font-scale; vertical-alignment: center; }
+            Text {
+                horizontal-stretch: 1;
+                text: root.notice;
+                color: root.notice-error ? #ff7878 : #8a8a8a;
+                font-size: 8px * root.font-scale;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // grafik
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 60px;
+            background: #2b2b2b;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #3e3e3e;
+
+            Text { x: 8px; y: 5px; text: root.unit; color: #a0a0a0; font-size: 8px * root.font-scale; font-weight: 700; }
+
+            plot := Rectangle {
+                x: 12px + 26px * root.font-scale;
+                y: 10px + 14px * root.font-scale;
+                width: parent.width - self.x - 8px;
+                height: parent.height - self.y - 8px;
+
+                for label[i] in root.grid-labels : Rectangle {
+                    y: plot.height * (1 - (i + 1) / 6);
+                    height: 1px;
+                    background: #3a3a3a;
+                    Text {
+                        x: -30px * root.font-scale; y: -6px * root.font-scale; width: 26px * root.font-scale;
+                        text: label; color: #a0a0a0; font-size: 8px * root.font-scale;
+                        horizontal-alignment: right;
+                    }
+                }
+
+                for b[i] in root.bars : Rectangle {
+                    x: i * plot.width / root.bars.length + 0.5px;
+                    width: max(1px, plot.width / root.bars.length - 1px);
+                    Rectangle {
+                        height: min((b.down + b.up) / root.scale-max, 1) * plot.height;
+                        y: plot.height - self.height;
+                        width: parent.width;
+                        background: #4ccc7d;
+                    }
+                    Rectangle {
+                        height: min(b.up / root.scale-max, 1) * plot.height;
+                        y: plot.height - self.height;
+                        width: parent.width;
+                        background: #ed5959;
+                    }
+                    Rectangle {
+                        height: 1.6px;
+                        y: plot.height - min((b.down + b.up) / root.scale-max, 1) * plot.height - self.height;
+                        width: parent.width;
+                        background: #facc52;
+                    }
+                }
+            }
+        }
+
+        // nilai kecepatan saat ini
+        HorizontalLayout {
+            spacing: 6px;
+            Legend { swatch: #ed5959; label: root.up-now; fs: root.font-scale; }
+            Legend { swatch: #4ccc7d; label: root.down-now; fs: root.font-scale; }
+            Legend { swatch: #facc52; label: root.total-now; fs: root.font-scale; }
+        }
+
+        // rekap hari ini dan bulan ini
+        Rectangle {
+            background: #2b2b2b;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #3e3e3e;
+            GridLayout {
+                padding: 8px;
+                spacing-horizontal: 6px;
+                spacing-vertical: 3px;
+                Row {
+                    Text { text: "PEMAKAIAN"; color: #a0a0a0; font-size: 7px * root.font-scale; font-weight: 700; }
+                    Text { text: "UNDUH"; color: #a0a0a0; font-size: 7px * root.font-scale; font-weight: 700; horizontal-alignment: right; }
+                    Text { text: "UNGGAH"; color: #a0a0a0; font-size: 7px * root.font-scale; font-weight: 700; horizontal-alignment: right; }
+                    Text { text: "JUMLAH"; color: #a0a0a0; font-size: 7px * root.font-scale; font-weight: 700; horizontal-alignment: right; }
+                }
+                Row {
+                    Text { text: "Hari ini"; color: white; font-size: 9px * root.font-scale; font-weight: 700; }
+                    Text { text: root.day[0]; color: #6ccbff; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                    Text { text: root.day[1]; color: #ff7878; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                    Text { text: root.day[2]; color: #ffd666; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                }
+                Row {
+                    Text { text: "Bulan ini"; color: white; font-size: 9px * root.font-scale; font-weight: 700; }
+                    Text { text: root.month[0]; color: #6ccbff; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                    Text { text: root.month[1]; color: #ff7878; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                    Text { text: root.month[2]; color: #ffd666; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                }
             }
         }
     }
+
+    // pegangan ubah ukuran (pojok kanan bawah)
     Rectangle {
-        border-width: 1px;
-        border-color: #484848;
-        background: transparent;
+        x: root.width - 16px;
+        y: root.height - 16px;
+        width: 16px;
+        height: 16px;
+        Rectangle { x: 10px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 6px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 10px; y: 6px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 2px; y: 10px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 10px; y: 2px; width: 2px; height: 2px; background: #6a6a6a; }
+        Rectangle { x: 6px; y: 6px; width: 2px; height: 2px; background: #6a6a6a; }
+        TouchArea {
+            property <length> sx;
+            property <length> sy;
+            mouse-cursor: MouseCursor.nwse-resize;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    self.sx = self.mouse-x;
+                    self.sy = self.mouse-y;
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.resize-by(self.mouse-x - self.sx, self.mouse-y - self.sy);
+                }
+            }
+        }
     }
-    Text { x: 14px; y: 8px; text: "lalin"; color: white; font-size: 12px; font-weight: 600; }
-    Text { x: 50px; y: 10px; text: root.version; color: #a0a0a0; font-size: 9.5px; }
-    Text {
-        x: 130px; y: 11px; width: 176px;
-        text: root.source; color: #8a8a8a; font-size: 8px;
-        horizontal-alignment: right;
+
+    // menu klik kanan
+    if root.menu-open : Rectangle {
+        TouchArea {
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.up { root.menu-open = false; }
+            }
+        }
+        Rectangle {
+            x: root.menu-x;
+            y: root.menu-y;
+            width: 176px * root.font-scale;
+            height: 82px * root.font-scale;
+            background: #2b2b2b;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: #4a4a4a;
+            VerticalLayout {
+                padding: 4px;
+                spacing: 2px;
+                MenuItem {
+                    label: "Filter"; fs: root.font-scale;
+                    clicked => { root.menu-open = false; root.help-open = false; root.filter-error = ""; root.dialog-open = true; }
+                }
+                MenuItem {
+                    label: "Pilih data riwayat"; fs: root.font-scale;
+                    clicked => { root.menu-open = false; root.pick-history(); }
+                }
+                MenuItem {
+                    label: "Tutup"; fs: root.font-scale; fg: #ff9a9a;
+                    clicked => { root.menu-open = false; root.quit(); }
+                }
+            }
+        }
     }
 
-    // kartu grafik
-    Rectangle {
-        x: 12px; y: 34px; width: 296px; height: 124px;
-        background: #2b2b2b;
-        border-radius: 6px;
-        border-width: 1px;
-        border-color: #3e3e3e;
+    // kotak filter (muncul saat program dibuka, dan dari menu)
+    if root.dialog-open : Rectangle {
+        background: #000000c0;
+        TouchArea { }
+        Rectangle {
+            x: 10px;
+            y: 10px;
+            width: parent.width - 20px;
+            height: parent.height - 20px;
+            background: #2b2b2b;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #555555;
+            init => { input.focus(); }
 
-        Text { x: 8px; y: 5px; text: root.unit; color: #a0a0a0; font-size: 8px; font-weight: 600; }
-
-        plot := Rectangle {
-            x: 40px; y: 24px; width: 244px; height: 90px;
-
-            for label[i] in root.grid-labels : Rectangle {
-                y: plot.height * (1 - (i + 1) / 6);
-                height: 1px;
-                background: #3a3a3a;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                Text { text: "Filter paket"; color: white; font-size: 11px * root.font-scale; font-weight: 700; }
+                if !root.help-open : Text {
+                    text: "Contoh: not 192.168.1.1:5555\nEnter = bawaan, 'semua' = tanpa filter";
+                    color: #a0a0a0; font-size: 8px * root.font-scale; wrap: word-wrap;
+                }
+                if root.help-open : Flickable {
+                    vertical-stretch: 1;
+                    min-height: 40px;
+                    content-x: 0px;
+                    content-y: 0px;
+                    content-width: self.width;
+                    content-height: help-body.preferred-height;
+                    help-body := Text {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        text: root.help-text; color: #c8c8c8; font-size: 8px * root.font-scale; wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+                Rectangle {
+                    height: 26px * root.font-scale;
+                    background: #1b1b1b;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: #4a4a4a;
+                    input := TextInput {
+                        x: 6px;
+                        width: parent.width - 12px;
+                        height: parent.height;
+                        text <=> root.filter-text;
+                        color: white;
+                        font-size: 10px * root.font-scale;
+                        vertical-alignment: center;
+                        single-line: true;
+                        accepted => { root.apply-filter(self.text); }
+                    }
+                }
                 Text {
-                    x: -34px; y: -6px; width: 28px;
-                    text: label; color: #a0a0a0; font-size: 8px;
-                    horizontal-alignment: right;
+                    text: root.filter-error; color: #ff7878; font-size: 8px * root.font-scale;
+                    wrap: word-wrap; overflow: elide; max-height: 40px * root.font-scale;
                 }
-            }
-
-            for b[i] in root.bars : Rectangle {
-                x: i * plot.width / root.bars.length + 0.5px;
-                width: plot.width / root.bars.length - 1px;
-                Rectangle {
-                    height: min((b.down + b.up) / root.scale-max, 1) * plot.height;
-                    y: plot.height - self.height;
-                    width: parent.width;
-                    background: #4ccc7d;
-                }
-                Rectangle {
-                    height: min(b.up / root.scale-max, 1) * plot.height;
-                    y: plot.height - self.height;
-                    width: parent.width;
-                    background: #ed5959;
-                }
-                Rectangle {
-                    height: 1.6px;
-                    y: plot.height - min((b.down + b.up) / root.scale-max, 1) * plot.height - self.height;
-                    width: parent.width;
-                    background: #facc52;
+                Rectangle { vertical-stretch: root.help-open ? 0 : 1; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Btn { horizontal-stretch: 1; label: "Mulai"; fs: root.font-scale; bg: #2f7d55; clicked => { root.apply-filter(root.filter-text); } }
+                    Btn { horizontal-stretch: 1; label: "Tanpa filter"; fs: root.font-scale; clicked => { root.apply-filter("semua"); } }
+                    Btn { horizontal-stretch: 1; label: root.help-open ? "Tutup bantuan" : "Bantuan"; fs: root.font-scale; clicked => { root.help-open = !root.help-open; } }
+                    if !root.first-run : Btn { horizontal-stretch: 1; label: "Batal"; fs: root.font-scale; clicked => { root.dialog-open = false; } }
                 }
             }
         }
-    }
-
-    // legenda
-    Rectangle { x: 16px; y: 166px; width: 10px; height: 10px; border-radius: 2px; background: #ed5959; }
-    Text { x: 32px; y: 165px; text: root.up-now; color: white; font-size: 10px; }
-    Rectangle { x: 114px; y: 166px; width: 10px; height: 10px; border-radius: 2px; background: #4ccc7d; }
-    Text { x: 130px; y: 165px; text: root.down-now; color: white; font-size: 10px; }
-    Rectangle { x: 214px; y: 166px; width: 10px; height: 10px; border-radius: 2px; background: #facc52; }
-    Text { x: 230px; y: 165px; text: root.total-now; color: white; font-size: 10px; }
-
-    // kartu rekap
-    Rectangle {
-        x: 12px; y: 186px; width: 296px; height: 56px;
-        background: #2b2b2b;
-        border-radius: 6px;
-        border-width: 1px;
-        border-color: #3e3e3e;
-
-        Text { x: 10px; y: 5px; text: "PEMAKAIAN"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; }
-        Text { x: 90px; y: 5px; width: 60px; text: "UNDUH"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; horizontal-alignment: right; }
-        Text { x: 160px; y: 5px; width: 60px; text: "UNGGAH"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; horizontal-alignment: right; }
-        Text { x: 226px; y: 5px; width: 60px; text: "JUMLAH"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; horizontal-alignment: right; }
-        Rectangle { y: 18px; height: 1px; background: #3e3e3e; }
-
-        Text { x: 10px; y: 24px; text: "Hari ini"; color: white; font-size: 9.5px; font-weight: 600; }
-        Text { x: 90px; y: 24px; width: 60px; text: root.day[0]; color: #6ccbff; font-size: 9.5px; horizontal-alignment: right; }
-        Text { x: 160px; y: 24px; width: 60px; text: root.day[1]; color: #ff7878; font-size: 9.5px; horizontal-alignment: right; }
-        Text { x: 226px; y: 24px; width: 60px; text: root.day[2]; color: #ffd666; font-size: 9.5px; horizontal-alignment: right; }
-
-        Text { x: 10px; y: 39px; text: "Bulan ini"; color: white; font-size: 9.5px; font-weight: 600; }
-        Text { x: 90px; y: 39px; width: 60px; text: root.month[0]; color: #6ccbff; font-size: 9.5px; horizontal-alignment: right; }
-        Text { x: 160px; y: 39px; width: 60px; text: root.month[1]; color: #ff7878; font-size: 9.5px; horizontal-alignment: right; }
-        Text { x: 226px; y: 39px; width: 60px; text: root.month[2]; color: #ffd666; font-size: 9.5px; horizontal-alignment: right; }
     }
 }

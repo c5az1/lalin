@@ -13,9 +13,30 @@ jobs:
       - uses: actions/checkout@v4
       - name: Perbarui Rust (Slint butuh versi terbaru)
         run: rustup update stable
+      - name: Unduh font JetBrains Mono (lisensi OFL)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip -OutFile jb.zip
+          Expand-Archive jb.zip -DestinationPath jb
+          New-Item -ItemType Directory -Force ui/fonts | Out-Null
+          Copy-Item jb/fonts/ttf/JetBrainsMono-Regular.ttf ui/fonts/
+          Copy-Item jb/fonts/ttf/JetBrainsMono-Bold.ttf ui/fonts/
+          Copy-Item jb/OFL.txt JetBrainsMono-OFL.txt
+      - name: Unduh Npcap SDK
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://npcap.com/dist/npcap-sdk-1.16.zip -OutFile sdk.zip
+          Expand-Archive sdk.zip -DestinationPath npcap-sdk
+          "LIB=$PWD\npcap-sdk\Lib\x64;$env:LIB" >> $env:GITHUB_ENV
       - name: Kompilasi
         run: cargo build --release
+      - name: Kumpulkan hasil
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target/release/lalin-slint.exe dist/
+          Copy-Item JetBrainsMono-OFL.txt dist/
       - uses: actions/upload-artifact@v4
         with:
-          name: lalin-slint-prototipe-windows
-          path: lalin-slint/target/release/lalin-slint.exe
+          name: lalin-slint-windows
+          path: lalin-slint/dist

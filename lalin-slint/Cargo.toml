@@ -1,18 +1,20 @@
 [package]
 name = "lalin-slint"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 # workspace sendiri, supaya tidak bercampur dengan proyek lalin di folder induk
 [workspace]
 
 [dependencies]
-# Tanpa GPU: hanya software renderer. Font sistem dipakai untuk teks.
+# Tanpa GPU: hanya software renderer. Font JetBrains Mono ditanam di program.
 slint = { version = "1.19", default-features = false, features = [
     "std", "compat-1-2", "backend-winit", "renderer-software", "software-renderer-systemfonts",
 ] }
-
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+pcap = "2"
+etherparse = "0.16"
+rfd = "0.15"   # dialog "Pilih data riwayat"
 
 [build-dependencies]
 slint-build = "1.19"
