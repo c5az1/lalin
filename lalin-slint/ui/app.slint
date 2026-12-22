@@ -1,1 +1,132 @@
+export struct Bar { down: float, up: float }
 
+export component MainWindow inherits Window {
+    no-frame: true;
+    always-on-top: true;
+    width: 320px;
+    height: 250px;
+    background: #202020;
+
+    callback drag(length, length);
+    callback quit();
+
+    in property <string> version;
+    in property <[Bar]> bars;          // nilai dalam satuan sumbu (kB/s atau MB/s)
+    in property <float> scale-max: 6;  // nilai puncak sumbu
+    in property <string> unit: "kB/s";
+    in property <[string]> grid-labels; // 6 label garis bantu
+    in property <string> up-now;
+    in property <string> down-now;
+    in property <string> total-now;
+    in property <[string]> day;        // unduh, unggah, jumlah
+    in property <[string]> month;
+
+    // geser jendela dengan mouse, klik kanan untuk keluar
+    TouchArea {
+        property <length> start-x;
+        property <length> start-y;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                self.start-x = self.mouse-x;
+                self.start-y = self.mouse-y;
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                root.quit();
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.drag(self.mouse-x - self.start-x, self.mouse-y - self.start-y);
+            }
+        }
+    }
+    Rectangle {
+        border-width: 1px;
+        border-color: #484848;
+        background: transparent;
+    }
+    Text { x: 14px; y: 8px; text: "lalin"; color: white; font-size: 12px; font-weight: 600; }
+    Text { x: 50px; y: 10px; text: root.version; color: #a0a0a0; font-size: 9.5px; }
+
+    // kartu grafik
+    Rectangle {
+        x: 12px; y: 34px; width: 296px; height: 124px;
+        background: #2b2b2b;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: #3e3e3e;
+
+        Text { x: 8px; y: 5px; text: root.unit; color: #a0a0a0; font-size: 8px; font-weight: 600; }
+
+        plot := Rectangle {
+            x: 40px; y: 24px; width: 244px; height: 90px;
+
+            for label[i] in root.grid-labels : Rectangle {
+                y: plot.height * (1 - (i + 1) / 6);
+                height: 1px;
+                background: #3a3a3a;
+                Text {
+                    x: -34px; y: -6px; width: 28px;
+                    text: label; color: #a0a0a0; font-size: 8px;
+                    horizontal-alignment: right;
+                }
+            }
+
+            for b[i] in root.bars : Rectangle {
+                x: i * plot.width / root.bars.length + 0.5px;
+                width: plot.width / root.bars.length - 1px;
+                Rectangle {
+                    height: min((b.down + b.up) / root.scale-max, 1) * plot.height;
+                    y: plot.height - self.height;
+                    width: parent.width;
+                    background: #4ccc7d;
+                }
+                Rectangle {
+                    height: min(b.up / root.scale-max, 1) * plot.height;
+                    y: plot.height - self.height;
+                    width: parent.width;
+                    background: #ed5959;
+                }
+                Rectangle {
+                    height: 1.6px;
+                    y: plot.height - min((b.down + b.up) / root.scale-max, 1) * plot.height - self.height;
+                    width: parent.width;
+                    background: #facc52;
+                }
+            }
+        }
+    }
+
+    // legenda
+    Rectangle { x: 16px; y: 166px; width: 10px; height: 10px; border-radius: 2px; background: #ed5959; }
+    Text { x: 32px; y: 165px; text: root.up-now; color: white; font-size: 10px; }
+    Rectangle { x: 114px; y: 166px; width: 10px; height: 10px; border-radius: 2px; background: #4ccc7d; }
+    Text { x: 130px; y: 165px; text: root.down-now; color: white; font-size: 10px; }
+    Rectangle { x: 214px; y: 166px; width: 10px; height: 10px; border-radius: 2px; background: #facc52; }
+    Text { x: 230px; y: 165px; text: root.total-now; color: white; font-size: 10px; }
+
+    // kartu rekap
+    Rectangle {
+        x: 12px; y: 186px; width: 296px; height: 56px;
+        background: #2b2b2b;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: #3e3e3e;
+
+        Text { x: 10px; y: 5px; text: "PEMAKAIAN"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; }
+        Text { x: 90px; y: 5px; width: 60px; text: "UNDUH"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; horizontal-alignment: right; }
+        Text { x: 160px; y: 5px; width: 60px; text: "UNGGAH"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; horizontal-alignment: right; }
+        Text { x: 226px; y: 5px; width: 60px; text: "JUMLAH"; color: #a0a0a0; font-size: 7.5px; font-weight: 600; horizontal-alignment: right; }
+        Rectangle { y: 18px; height: 1px; background: #3e3e3e; }
+
+        Text { x: 10px; y: 24px; text: "Hari ini"; color: white; font-size: 9.5px; font-weight: 600; }
+        Text { x: 90px; y: 24px; width: 60px; text: root.day[0]; color: #6ccbff; font-size: 9.5px; horizontal-alignment: right; }
+        Text { x: 160px; y: 24px; width: 60px; text: root.day[1]; color: #ff7878; font-size: 9.5px; horizontal-alignment: right; }
+        Text { x: 226px; y: 24px; width: 60px; text: root.day[2]; color: #ffd666; font-size: 9.5px; horizontal-alignment: right; }
+
+        Text { x: 10px; y: 39px; text: "Bulan ini"; color: white; font-size: 9.5px; font-weight: 600; }
+        Text { x: 90px; y: 39px; width: 60px; text: root.month[0]; color: #6ccbff; font-size: 9.5px; horizontal-alignment: right; }
+        Text { x: 160px; y: 39px; width: 60px; text: root.month[1]; color: #ff7878; font-size: 9.5px; horizontal-alignment: right; }
+        Text { x: 226px; y: 39px; width: 60px; text: root.month[2]; color: #ffd666; font-size: 9.5px; horizontal-alignment: right; }
+    }
+}
