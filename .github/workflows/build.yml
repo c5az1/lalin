@@ -1,5 +1,10 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore:
+      - 'lalin-slint/**'
+      - '.github/workflows/slint.yml'
+  workflow_dispatch:
 
 permissions:
   contents: write   # dibutuhkan untuk membuat Release
