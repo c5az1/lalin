@@ -1,1 +1,21 @@
+name: build-slint
+# Hanya dijalankan manual: Actions -> build-slint -> Run workflow
+on:
+  workflow_dispatch:
 
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: lalin-slint
+    steps:
+      - uses: actions/checkout@v4
+      - name: Perbarui Rust (Slint butuh versi terbaru)
+        run: rustup update stable
+      - name: Kompilasi
+        run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lalin-slint-prototipe-windows
+          path: lalin-slint/target/release/lalin-slint.exe
