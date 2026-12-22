@@ -11,6 +11,7 @@ export component MainWindow inherits Window {
     callback quit();
 
     in property <string> version;
+    in property <string> source;
     in property <[Bar]> bars;          // nilai dalam satuan sumbu (kB/s atau MB/s)
     in property <float> scale-max: 6;  // nilai puncak sumbu
     in property <string> unit: "kB/s";
@@ -47,6 +48,11 @@ export component MainWindow inherits Window {
     }
     Text { x: 14px; y: 8px; text: "lalin"; color: white; font-size: 12px; font-weight: 600; }
     Text { x: 50px; y: 10px; text: root.version; color: #a0a0a0; font-size: 9.5px; }
+    Text {
+        x: 130px; y: 11px; width: 176px;
+        text: root.source; color: #8a8a8a; font-size: 8px;
+        horizontal-alignment: right;
+    }
 
     // kartu grafik
     Rectangle {

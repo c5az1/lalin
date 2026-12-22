@@ -8,17 +8,55 @@ use std::collections::VecDeque;
 pub const VERSION: &str = "0.1.0";
 const N: usize = 44;
 
+/// Pemakaian hari ini dan bulan ini, dibaca dari berkas riwayat di folder program.
+#[derive(Default, Clone)]
+pub struct Usage {
+    pub day: (f64, f64),   // byte: unduh, unggah
+    pub month: (f64, f64),
+    pub source: Option<String>,
+}
+
+/// Hitung total hari ini dan bulan ini dari isi CSV (satu baris: "YYYY-MM-DD,unduh,unggah").
+pub fn summarize(csv: &str, today: &str) -> ((f64, f64), (f64, f64)) {
+    let month_prefix = &today[..7.min(today.len())];
+    let (mut day, mut month) = ((0.0, 0.0), (0.0, 0.0));
+    for line in csv.lines() {
+        let mut f = line.trim().split(',');
+        let (Some(date), Some(d), Some(u)) = (f.next(), f.next(), f.next()) else { continue };
+        let (Ok(d), Ok(u)) = (d.trim().parse::<f64>(), u.trim().parse::<f64>()) else { continue };
+        if date == today {
+            day = (day.0 + d, day.1 + u);
+        }
+        if date.starts_with(month_prefix) {
+            month = (month.0 + d, month.1 + u);
+        }
+    }
+    (day, month)
+}
+
+/// Baca lalin_usage.csv, atau netmon_usage.csv bila yang pertama tidak ada, di folder program.
+pub fn load_usage() -> Usage {
+    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default();
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    for name in ["lalin_usage.csv", "netmon_usage.csv"] {
+        if let Ok(text) = std::fs::read_to_string(dir.join(name)) {
+            let (day, month) = summarize(&text, &today);
+            return Usage { day, month, source: Some(name.to_string()) };
+        }
+    }
+    Usage::default()
+}
+
 pub struct Sim {
     seed: u64,
     tick: u64,
-    hist: VecDeque<(f64, f64)>, // byte per detik: unduh, unggah
-    day: (f64, f64),
-    month: (f64, f64),
+    hist: VecDeque<(f64, f64)>, // byte per detik: unduh, unggah (SIMULASI)
+    usage: Usage,
 }
 
 impl Sim {
     pub fn new() -> Self {
-        let mut s = Sim { seed: 7, tick: 0, hist: VecDeque::new(), day: (6.19e7, 5.6e6), month: (6.914e8, 5.36e7) };
+        let mut s = Sim { seed: 7, tick: 0, hist: VecDeque::new(), usage: load_usage() };
         for _ in 0..N { s.step(); }
         s
     }
@@ -33,8 +71,9 @@ impl Sim {
         if self.tick % 13 == 0 { down = (150.0 + self.rnd() * 400.0) * 1024.0; }
         self.hist.push_back((down, up));
         if self.hist.len() > N { self.hist.pop_front(); }
-        self.day = (self.day.0 + down, self.day.1 + up);
-        self.month = (self.month.0 + down, self.month.1 + up);
+        if self.tick % 5 == 0 {
+            self.usage = load_usage(); // baca ulang tiap 5 detik (lalin menulis tiap 5 detik)
+        }
     }
 }
 
@@ -69,6 +108,10 @@ pub fn apply(ui: &MainWindow, sim: &Sim) {
     ui.set_up_now(format!("{}/s", human(u)).into());
     ui.set_down_now(format!("{}/s", human(d)).into());
     ui.set_total_now(format!("{}/s", human(d + u)).into());
-    ui.set_day(triple(sim.day));
-    ui.set_month(triple(sim.month));
+    ui.set_day(triple(sim.usage.day));
+    ui.set_month(triple(sim.usage.month));
+    ui.set_source(match &sim.usage.source {
+        Some(name) => format!("data: {name}"),
+        None => "riwayat tidak ditemukan".to_string(),
+    }.into());
 }

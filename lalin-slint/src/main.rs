@@ -1,3 +1,6 @@
+// Windows: jalankan sebagai aplikasi jendela, tanpa membuka terminal
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use lalin_slint::{apply, MainWindow, Sim};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{cell::RefCell, rc::Rc, time::Duration};
