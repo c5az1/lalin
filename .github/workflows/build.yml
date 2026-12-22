@@ -4,8 +4,17 @@ on: [push, workflow_dispatch]
 jobs:
   windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Baca versi dari src/main.rs
+        run: |
+          VERSION=$(sed -n 's/^const VERSION: &str = "\(.*\)";/\1/p' src/main.rs)
+          if [ -z "$VERSION" ]; then echo "Baris const VERSION tidak ditemukan di src/main.rs"; exit 1; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Versi: $VERSION"
       - name: Unduh Npcap SDK
         shell: pwsh
         run: |
@@ -14,7 +23,12 @@ jobs:
           "LIB=$PWD\npcap-sdk\Lib\x64;$env:LIB" >> $env:GITHUB_ENV
       - name: Kompilasi
         run: cargo build --release
+      - name: Beri nama berkas sesuai versi
+        run: |
+          mkdir dist
+          cp target/release/netmon.exe "dist/netmon-v${VERSION}.exe"
+      # GitHub otomatis mengompres artifact menjadi netmon-vX.Y.Z-windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: netmon-windows
-          path: target/release/netmon.exe
+          name: netmon-v${{ env.VERSION }}-windows
+          path: dist/netmon-v${{ env.VERSION }}.exe
