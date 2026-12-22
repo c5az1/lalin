@@ -18,11 +18,14 @@ const GRAY: &str = "\x1b[38;5;245m";
 const BOLD: &str = "\x1b[1m";
 const OFF: &str = "\x1b[0m";
 
-/// Nomor versi dari Cargo.toml, ditambah kode commit bila dikompilasi lewat GitHub Actions.
+/// NOMOR VERSI: cukup ubah baris ini. Nama berkas .exe dan .zip di GitHub Actions ikut berubah.
+const VERSION: &str = "0.3.0";
+
+/// Versi + kode commit (hanya ada pada hasil kompilasi GitHub Actions).
 fn version() -> String {
     match option_env!("GITHUB_SHA") {
-        Some(sha) if sha.len() >= 7 => format!("v{} ({})", env!("CARGO_PKG_VERSION"), &sha[..7]),
-        _ => format!("v{}", env!("CARGO_PKG_VERSION")),
+        Some(sha) if sha.len() >= 7 => format!("v{VERSION} ({})", &sha[..7]),
+        _ => format!("v{VERSION}"),
     }
 }
 
@@ -207,9 +210,10 @@ fn draw(history: &VecDeque<(u64, u64)>, conns: &Conns, filter: &str, usage: &Usa
         .iter()
         .filter(|(day, _)| day.starts_with(&today[..7]))
         .fold((0, 0), |t, (_, v)| (t.0 + v.0, t.1 + v.1));
+    out += &format!("{GRAY}{:<11}{:>12}{:>12}{:>12}{OFF}\n", "PEMAKAIAN", "UNDUH", "UNGGAH", "JUMLAH");
     for (name, d, u) in [("Hari ini", day_down, day_up), ("Bulan ini", month_down, month_up)] {
         out += &format!(
-            "{BOLD}{CYAN}{name:<10}{OFF}{GRAY}:{OFF} unduh {MINT}{}{OFF}  unggah {RED}{}{OFF}  jumlah {YELLOW}{}{OFF}\n",
+            "{BOLD}{CYAN}{name:<11}{OFF}{MINT}{:>12}{RED}{:>12}{YELLOW}{:>12}{OFF}\n",
             human(d), human(u), human(d + u)
         );
     }
