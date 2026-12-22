@@ -1,1 +1,23 @@
+[package]
+name = "lalin-slint"
+version = "0.1.0"
+edition = "2021"
 
+# workspace sendiri, supaya tidak bercampur dengan proyek lalin di folder induk
+[workspace]
+
+[dependencies]
+# Tanpa GPU: hanya software renderer. Font sistem dipakai untuk teks.
+slint = { version = "1.19", default-features = false, features = [
+    "std", "compat-1-2", "backend-winit", "renderer-software", "software-renderer-systemfonts",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
