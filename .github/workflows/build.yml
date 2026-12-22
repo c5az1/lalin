@@ -11,8 +11,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Baca versi dari src/main.rs
         run: |
-          VERSION=$(sed -n 's/^const VERSION: &str = "\(.*\)";/\1/p' src/main.rs)
-          if [ -z "$VERSION" ]; then echo "Baris const VERSION tidak ditemukan di src/main.rs"; exit 1; fi
+          VERSION=$(sed -n 's/^[[:space:]]*const VERSION: &str = "\([^"]*\)".*/\1/p' src/main.rs | head -n 1 | tr -d '\r')
+          if [ -z "$VERSION" ]; then
+            echo "::error::Baris 'const VERSION: &str = \"x.y.z\";' tidak ditemukan di src/main.rs. Pastikan main.rs sudah versi terbaru."
+            exit 1
+          fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Versi: $VERSION"
       - name: Unduh Npcap SDK
