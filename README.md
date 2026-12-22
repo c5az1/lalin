@@ -85,17 +85,6 @@ Untuk mengecualikan beberapa hal sekaligus, gabungkan dengan `and`, bukan `or`.
 
 Hapus berkas ini untuk mengulang rekap dari nol.
 
-## Menerbitkan versi baru
-
-Nomor versi hanya diatur di satu tempat, yaitu `src/main.rs`:
-
-```rust
-const VERSION: &str = "0.3.0";
-```
-
-Ubah angkanya, lalu commit. GitHub Actions membaca nomor itu dan menamai hasil
-kompilasi `netmon-vX.Y.Z.exe` di dalam artifact `netmon-vX.Y.Z-windows`.
-Kode commit ikut tampil di judul program, misalnya `NETMON v0.3.0 (a1b2c3d)`.
 
 ## Kompilasi sendiri (opsional)
 
