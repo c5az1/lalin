@@ -133,32 +133,6 @@ Rekap Hari ini dan Bulan ini disimpan di berkas CSV di folder program, satu bari
 - Satuan adalah megabyte per detik (MB/s), bukan megabit (Mbps).
 - Beberapa detik terakhir (sekitar 5 detik) bisa tidak tersimpan jika program ditutup paksa.
 
-## Menerbitkan versi baru
-
-Nomor versi diatur di satu tempat per program, tanpa mengubah `Cargo.toml`:
-
-| Program | Berkas | Baris |
-|---|---|---|
-| lalin | `src/main.rs` | `const VERSION: &str = "0.4.0";` |
-| lalin-slint | `lalin-slint/src/lib.rs` | `pub const VERSION: &str = "0.2.0";` |
-
-- **lalin:** ubah angkanya lalu commit. GitHub Actions menamai hasilnya `lalin-vX.Y.Z.exe`
-  dan membuat Release `vX.Y.Z`. Kode commit tampil di judul program.
-- **lalin-slint:** ubah angkanya, lalu jalankan **build-slint** secara manual. Nomor versi juga
-  tertanam di properti berkas `.exe`.
-
-## Struktur repositori
-
-```
-.github/workflows/build.yml     kompilasi lalin + Release otomatis
-.github/workflows/slint.yml     kompilasi lalin-slint (manual)
-src/main.rs, Cargo.toml         lalin (terminal)
-lalin-slint/
-  Cargo.toml, build.rs
-  src/lib.rs, src/main.rs
-  ui/app.slint                  tampilan
-  assets/lalin.ico, lalin-icon.svg
-```
 
 ## Kompilasi sendiri (opsional)
 
