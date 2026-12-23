@@ -19,6 +19,10 @@ rfd = "0.15"   # dialog "Pilih data riwayat"
 [build-dependencies]
 slint-build = "1.19"
 
+# hanya di Windows: tanam ikon dan info versi ke dalam .exe
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [profile.release]
 opt-level = "s"
 lto = true
