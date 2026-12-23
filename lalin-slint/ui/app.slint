@@ -45,6 +45,37 @@ component Legend inherits HorizontalLayout {
     Text { text: root.label; color: white; font-size: 10px * root.fs; vertical-alignment: center; }
 }
 
+// Ikon aplikasi (sama dengan lalin-icon.svg), digambar dari persegi panjang
+component AppIcon inherits Rectangle {
+    in property <length> size: 18px;
+    property <length> u: root.size / 1024;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.21;
+    background: #202020;
+    border-width: 1px;
+    border-color: #5a5a5a;
+    for h[i] in [250, 370, 620, 320, 470] : Rectangle {
+        x: (172 + i * 144) * root.u;
+        y: (824 - h) * root.u;
+        width: 104 * root.u;
+        height: h * root.u;
+        background: #4ccc7d;
+        Rectangle {
+            y: parent.height - self.height;
+            width: parent.width;
+            height: max(60, h * 0.2) * root.u;
+            background: #ed5959;
+        }
+        Rectangle {
+            y: 0px;
+            width: parent.width;
+            height: 44 * root.u;
+            background: #facc52;
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     no-frame: true;
     always-on-top: true;
@@ -124,6 +155,10 @@ export component MainWindow inherits Window {
         // judul
         HorizontalLayout {
             spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                AppIcon { size: 20px * root.font-scale; }
+            }
             Text { text: "lalin"; color: white; font-size: 12px * root.font-scale; font-weight: 700; vertical-alignment: center; }
             Text { text: root.version; color: #a0a0a0; font-size: 9px * root.font-scale; vertical-alignment: center; }
             Text {
@@ -193,8 +228,8 @@ export component MainWindow inherits Window {
         // nilai kecepatan saat ini
         HorizontalLayout {
             spacing: 6px;
-            Legend { swatch: #ed5959; label: root.up-now; fs: root.font-scale; }
             Legend { swatch: #4ccc7d; label: root.down-now; fs: root.font-scale; }
+            Legend { swatch: #ed5959; label: root.up-now; fs: root.font-scale; }
             Legend { swatch: #facc52; label: root.total-now; fs: root.font-scale; }
         }
 
@@ -216,13 +251,13 @@ export component MainWindow inherits Window {
                 }
                 Row {
                     Text { text: "Hari ini"; color: white; font-size: 9px * root.font-scale; font-weight: 700; }
-                    Text { text: root.day[0]; color: #6ccbff; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                    Text { text: root.day[0]; color: #4ccc7d; font-size: 9px * root.font-scale; horizontal-alignment: right; }
                     Text { text: root.day[1]; color: #ff7878; font-size: 9px * root.font-scale; horizontal-alignment: right; }
                     Text { text: root.day[2]; color: #ffd666; font-size: 9px * root.font-scale; horizontal-alignment: right; }
                 }
                 Row {
                     Text { text: "Bulan ini"; color: white; font-size: 9px * root.font-scale; font-weight: 700; }
-                    Text { text: root.month[0]; color: #6ccbff; font-size: 9px * root.font-scale; horizontal-alignment: right; }
+                    Text { text: root.month[0]; color: #4ccc7d; font-size: 9px * root.font-scale; horizontal-alignment: right; }
                     Text { text: root.month[1]; color: #ff7878; font-size: 9px * root.font-scale; horizontal-alignment: right; }
                     Text { text: root.month[2]; color: #ffd666; font-size: 9px * root.font-scale; horizontal-alignment: right; }
                 }
